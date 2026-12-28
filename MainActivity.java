@@ -26,12 +26,34 @@ public class MainActivity extends Activity {
     private static final String HOME = "https://home.local/";
     private static final String HOME_HTML =
         "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
-        "<body style='font-family:sans-serif;text-align:center;padding-top:22vh'>" +
-        "<h1 style='font-size:48px;color:#4285f4'>متصفحي</h1>" +
-        "<form action='https://www.google.com/search'>" +
-        "<input name='q' dir='auto' placeholder='ابحث في Google' " +
-        "style='width:85%;padding:15px 20px;font-size:16px;border-radius:30px;" +
-        "border:1px solid #ddd;box-shadow:0 2px 8px #0002'></form></body>";
+        "<style>body{margin:0;font-family:sans-serif;text-align:center;padding:14vh 18px;" +
+        "background:linear-gradient(#e8f0fe,#fff 55%);min-height:70vh}" +
+        "h1{color:#1a73e8;font-size:40px}input{width:100%;box-sizing:border-box;padding:16px 22px;" +
+        "font-size:16px;border:0;border-radius:30px;box-shadow:0 4px 16px #0002}" +
+        "a{display:inline-block;margin:28px 10px;text-decoration:none;color:#333;font-size:13px}" +
+        "b{display:block;width:54px;height:54px;line-height:54px;margin:0 auto 6px;border-radius:18px;" +
+        "background:#fff;box-shadow:0 2px 8px #0002;color:#1a73e8;font-size:22px}</style>" +
+        "<body dir='rtl'><h1>متصفحي</h1><form action='https://www.google.com/search'>" +
+        "<input name='q' placeholder='ابحث في Google'></form>" +
+        "<a href='https://www.google.com'><b>G</b>جوجل</a>" +
+        "<a href='https://m.youtube.com'><b>▶</b>يوتيوب</a>" +
+        "<a href='https://m.facebook.com'><b>f</b>فيسبوك</a>" +
+        "<a href='https://ar.wikipedia.org'><b>W</b>ويكيبيديا</a></body>";
+
+    private static final String[] ADS = {
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
+        "google-analytics.com", "adnxs.com", "adsrvr.org", "criteo.com", "criteo.net",
+        "taboola.com", "outbrain.com", "popads.net", "popcash.net", "propellerads.com",
+        "adsterra.com", "exoclick.com", "mgid.com", "amazon-adsystem.com", "pubmatic.com",
+        "rubiconproject.com", "openx.net", "scorecardresearch.com", "unityads.unity3d.com"
+    };
+
+    private static boolean isAd(String host) {
+        if (host == null) return false;
+        for (String ad : ADS)
+            if (host.equals(ad) || host.endsWith("." + ad)) return true;
+        return false;
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -51,6 +73,7 @@ public class MainActivity extends Activity {
         bar.setPadding(dp(4), dp(6), dp(4), dp(6));
 
         TextView home = button("⌂");
+        home.setTextColor(0xFF1A73E8);
         home.setOnClickListener(v -> goHome());
 
         address = new EditText(this);
@@ -61,7 +84,7 @@ public class MainActivity extends Activity {
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setInputType(EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_URI);
         address.setPadding(dp(16), 0, dp(16), 0);
-        address.setBackground(rounded(0xFFF1F3F4, 24));
+        address.setBackground(rounded(0xFFE8F0FE, 24));
         address.setOnEditorActionListener((v, action, event) -> {
             open(address.getText().toString().trim());
             return true;
@@ -100,7 +123,24 @@ public class MainActivity extends Activity {
         w.getSettings().setDomStorageEnabled(true);
         w.getSettings().setBuiltInZoomControls(true);
         w.getSettings().setDisplayZoomControls(false);
+        w.getSettings().setAllowFileAccess(false);
+        w.getSettings().setAllowContentAccess(false);
+        w.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        if (android.os.Build.VERSION.SDK_INT >= 26) w.getSettings().setSafeBrowsingEnabled(true);
         w.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (!r.isForMainFrame() && isAd(r.getUrl().getHost()))
+                    return new WebResourceResponse("text/plain", "UTF-8",
+                        new java.io.ByteArrayInputStream(new byte[0]));
+                return null;
+            }
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String scheme = r.getUrl().getScheme();
+                boolean web = "http".equals(scheme) || "https".equals(scheme);
+                return !web || isAd(r.getUrl().getHost());
+            }
             @Override
             public void onPageStarted(WebView v, String url, Bitmap icon) {
                 if (v == web) showUrl(url);
@@ -143,7 +183,8 @@ public class MainActivity extends Activity {
     private void open(String text) {
         if (text.isEmpty()) return;
         String url;
-        if (text.startsWith("http://") || text.startsWith("https://")) url = text;
+        if (text.startsWith("http://")) url = "https://" + text.substring(7);
+        else if (text.startsWith("https://")) url = text;
         else if (text.contains(".") && !text.contains(" ")) url = "https://" + text;
         else url = "https://www.google.com/search?q=" + Uri.encode(text);
         web.loadUrl(url);
